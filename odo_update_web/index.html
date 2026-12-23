@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Odometer model updates</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#667085;--line:#e4e7ec;--acc:#2563eb;--ok:#15803d;--bad:#b42318;--warn:#b54708}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+header h1{font-size:17px;margin:0;flex:1}
+main{padding:20px 24px;display:grid;gap:18px;max-width:1500px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+h2{font-size:13px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+h3{font-size:14px;margin:14px 0 6px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mute{color:var(--mute)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:#eef2f6;color:var(--mute);white-space:nowrap}
+.pill.ok{background:#dcfae6;color:var(--ok)}.pill.bad{background:#fee4e2;color:var(--bad)}.pill.warn{background:#fef0c7;color:var(--warn)}.pill.run{background:#dbeafe;color:var(--acc)}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:#98a2b3}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=number]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px}
+#drop{border:2px dashed #b9c0cc;border-radius:10px;padding:24px;text-align:center;color:var(--mute);cursor:pointer}
+#drop.over{border-color:var(--acc);background:#eff4ff;color:var(--acc)}
+.layout{display:grid;grid-template-columns:330px 1fr;gap:18px;align-items:start}
+.joblist{max-height:72vh;overflow:auto}
+.job{padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.job:hover{background:#f2f4f7}.job.sel{background:#eff4ff;border-color:#c7d7fe}
+.job .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table{border-collapse:collapse;width:100%;margin:4px 0 12px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--mute);font-weight:600}
+td.num{font-variant-numeric:tabular-nums}
+tr.pick td{background:#ecfdf3;font-weight:600}
+pre{background:#0f1729;color:#d0d7e2;padding:12px;border-radius:8px;max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap;margin:6px 0}
+.box{padding:10px 12px;border-radius:8px;margin:8px 0;font-weight:600}
+.box.ok{background:#ecfdf3;color:var(--ok)}.box.bad{background:#fef3f2;color:var(--bad)}.box.info{background:#eff4ff;color:var(--acc)}
+ul.list{margin:4px 0 10px;padding-left:18px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.hist{font-size:12px;margin:6px 0 10px}
+.hist td{padding:3px 6px}
+details summary{cursor:pointer;font-weight:600;margin:6px 0}
+@media(max-width:1000px){.layout,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Odometer model updates</h1>
+  <span id="busy" class="mute"></span>
+  <span id="api" class="pill">API …</span>
+  <button onclick="restartApi()">Restart API</button>
+  <button onclick="apiLog()">API log</button>
+</header>
+<main>
+  <section class="card">
+    <h2>Live models</h2>
+    <div class="two" id="live"></div>
+  </section>
+
+  <section class="card">
+    <h2>New Roboflow export</h2>
+    <div id="drop">Drop the detector or digits export (<b>.zip</b>, YOLO26) here, or click to choose<input id="file" type="file" accept=".zip" hidden></div>
+    <div class="row" style="margin-top:10px">
+      <span class="mute">or a zip already on the server:</span>
+      <input id="path" type="text" placeholder="/home/ahana/Desktop/project/hero/Odometer-Detection.v15i.yolo26.zip" style="flex:1;min-width:300px">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label><input id="stopapi" type="checkbox" checked> Stop the API while training <span class="mute">(training needs &gt;10 GB GPU; the script starts it again afterwards)</span></label>
+      <label>Epochs <input id="epochs" type="number" min="1" placeholder="script default" style="width:120px"> <span class="mute">(digits only)</span></label>
+      <button class="primary" id="go" onclick="send()" disabled>Check export</button>
+      <span id="msg" class="mute"></span>
+    </div>
+  </section>
+
+  <section class="layout">
+    <div class="card"><h2>Runs</h2><div id="jobs" class="joblist"></div></div>
+    <div class="card" id="detail"><h2>Run</h2><div class="mute">Select a run.</div></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S = null, sel = null, file = null, openDetails = {};
+const LABEL = {checking:'checking export', checked:'ready to train', queued:'waiting', training:'training', review:'better: waiting for you',
+  kept_current:'not better: kept current', nothing_new:'nothing new', live:'live', switching:'switching',
+  rejected:'not used', cancelled:'cancelled', failed:'failed', switch_failed:'switch failed, rolled back',
+  outdated:'outdated: live weights changed', replaced:'was live, since replaced', done:'done'};
+const CLS = {live:'ok', done:'ok', outdated:'', replaced:'', review:'warn', checked:'warn', kept_current:'', nothing_new:'', failed:'bad', switch_failed:'bad',
+  training:'run', checking:'run', queued:'run', switching:'run'};
+const when = d => String(d ?? '').replace(/^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)\d\d$/, '$1-$2-$3 $4:$5').replace(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d).*/, '$1 $2');
+const shown = j => j.status === 'live' && j.type !== 'update' ? 'done' : j.status;
+const pill = s => `<span class="pill ${CLS[s]||''}">${LABEL[s]||s}</span>`;
+async function api(p, o){ const r = await fetch(p, o); const j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.detail || r.statusText); return j; }
+
+const drop = $('#drop'), fi = $('#file');
+drop.onclick = () => fi.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); };
+fi.onchange = () => pick(fi.files[0]);
+$('#path').oninput = () => { $('#go').disabled = !(file || $('#path').value.trim()); };
+function pick(f){ file = f && f.name.toLowerCase().endsWith('.zip') ? f : null;
+  drop.innerHTML = file ? `<b>${esc(file.name)}</b> (${(file.size/1e6).toFixed(1)} MB) — click to change` : 'Only .zip exports'; $('#go').disabled = !file && !$('#path').value.trim(); }
+function send(){
+  const fd = new FormData();
+  if (file) fd.append('file', file); else fd.append('path', $('#path').value.trim());
+  fd.append('stop_api', $('#stopapi').checked); if ($('#epochs').value) fd.append('epochs', $('#epochs').value);
+  const x = new XMLHttpRequest(); x.open('POST', '/api/upload');
+  x.upload.onprogress = e => { $('#msg').textContent = `uploading ${(e.loaded/e.total*100|0)}%`; };
+  x.onload = () => { const j = JSON.parse(x.responseText || '{}');
+    if (x.status >= 400) { $('#msg').textContent = j.detail; $('#go').disabled = false; return; }
+    $('#msg').textContent = `${j.kind} export: checking what is new…`; sel = j.job; file = null; pick(null); $('#path').value = ''; refresh(); };
+  $('#go').disabled = true; x.send(fd);
+}
+
+function histTable(h){
+  if (!h.length) return '<div class="mute hist">No updates yet.</div>';
+  return `<table class="hist"><tr><th>When</th><th>Version</th><th>What</th></tr>` + h.slice(0,6).map(x =>
+    `<tr><td>${esc(when(x.date))}</td><td>${esc(x.version)}</td><td>${esc(x.action)} ${x.choice ? '<span class="mute">'+esc(Object.entries(x.choice).map(([k,v])=>k+': '+v).join(', '))+'</span>' : ''}</td></tr>`).join('') + '</table>';
+}
+async function refresh(){
+  S = await api('/api/state');
+  $('#api').className = 'pill ' + (S.api_ready ? 'ok' : 'bad');
+  $('#api').textContent = S.api_ready ? 'API ready' : 'API not ready';
+  $('#busy').textContent = S.busy ? `working on ${S.busy}${S.queue ? ` (+${S.queue} waiting)` : ''}` : '';
+  $('#live').innerHTML = Object.keys(S.titles).map(k => `<div class="card"><b>${S.titles[k]}</b>${histTable(S.history[k])}
+    <button class="danger" onclick="rollback('${k}')">Undo last switch</button></div>`).join('');
+  $('#jobs').innerHTML = S.jobs.map(j => `<div class="job ${j.id===sel?'sel':''}" onclick="sel='${j.id}';refresh()">
+    <div class="t">${esc(j.name)}</div><div class="row" style="gap:6px">${pill(shown(j))}<span class="mute">${j.kind}${j.version ? ' '+j.version : ''} · ${j.created}</span></div></div>`).join('') || '<div class="mute">Nothing yet.</div>';
+  if (sel) showJob();
+}
+
+function detectorReport(s){
+  const sets = Object.keys(Object.values(s.detector)[0] || {});
+  let h = `<h3>Detector <span class="mute">(test photos; "old" = the ones v13 was tested on, must not get worse)</span></h3><table><tr><th>Model</th>` +
+    sets.map(t => `<th>test ${t}: mAP50 / mAP50-95</th>`).join('') + '</tr>';
+  for (const [n, r] of Object.entries(s.detector))
+    h += `<tr class="${s.choice.detector===n && n!=='current' ? 'pick' : ''}"><td>${n}${s.choice.detector===n?' ✓':''}</td>` +
+      sets.map(t => `<td class="num">${r[t] ? r[t]['mAP50'].toFixed(3)+' / '+r[t]['mAP50-95'].toFixed(3) : '–'}</td>`).join('') + '</tr>';
+  h += '</table>';
+  if (Object.keys(s.orientation).length) {
+    const ts = Object.keys(Object.values(s.orientation)[0]);
+    h += `<h3>Orientation <span class="mute">(correct turns on test photos)</span></h3><table><tr><th>Model</th>` + ts.map(t => `<th>${t}</th>`).join('') + '</tr>';
+    for (const [n, r] of Object.entries(s.orientation))
+      h += `<tr class="${s.choice.orientation===n && n!=='current' ? 'pick' : ''}"><td>${n}${s.choice.orientation===n?' ✓':''}</td>` + ts.map(t => `<td class="num">${r[t] ? r[t].correct+'/'+r[t].n : '–'}</td>`).join('') + '</tr>';
+    h += '</table>';
+  }
+  const e = s.export || {};
+  h += `<div class="mute">Export: ${e.photos ?? '?'} photos · new ${e.new ?? 0} · relabelled ${e.relabelled ?? 0} · unchanged ${e.old ?? 0} · gone ${e.removed ?? 0}</div>`;
+  return h;
+}
+function digitsReport(s){
+  let h = '';
+  for (const [g, r] of Object.entries(s.groups)) {
+    h += `<h3>${g === 'drum' ? 'Drum reader' : 'Screen reader (lcd/tft)'} <span class="mute">(readings vs typed truth, valid + test crops)</span></h3><table><tr><th>Model</th><th>Correct</th><th>Test only</th></tr>` +
+      r.rows.map(x => `<tr class="${r.pick===x.name && x.name!=='current' ? 'pick' : ''}"><td>${x.name}${r.pick===x.name?' ✓':''}</td><td class="num">${x.correct}/${x.n}</td><td class="num">${x.test_correct}/${x.test_n}</td></tr>`).join('') + '</table>';
+    if (r.compared !== 'current') {
+      const L = (t, a, c) => `<details ${a.length && c ? 'open' : ''}><summary>${t} (${a.length})</summary><ul class="list">${a.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>`;
+      h += `<div class="mute">current vs ${r.compared}:</div>` + L('Fixed by the new one', r.fixed, 1) + L('Broken by the new one', r.broken, 1) + L('Wrong in both', r.still_wrong, 0);
+    }
+  }
+  const e = s.export || {};
+  h += `<div class="mute">Export: ${e.images ?? '?'} crops · new ${e.new ?? 0} · relabelled ${e.relabelled ?? 0} · removed ${e.removed ?? 0}${e.first_run ? ' · first run (splits frozen now)' : ''}</div>`;
+  return h;
+}
+
+async function showJob(){
+  document.querySelectorAll('#detail details').forEach(d => { if (d.dataset.k) openDetails[d.dataset.k] = d.open; });
+  const d = await api(`/api/jobs/${sel}`), j = d.job, s = j.summary;
+  let body = '', btn = [];
+  if (j.status === 'checked') {
+    body = `<div class="box ${j.nothing_new_hint ? 'bad' : 'info'}">${j.nothing_new_hint ? 'Nothing new or relabelled in this export: training would do nothing.' : 'Check the counts below, then start training.'}</div><pre>${esc(j.check)}</pre>`;
+    if (!j.nothing_new_hint) btn.push(`<button class="primary" onclick="act('train')">Train${j.stop_api ? ' (API stops while training)' : ''}</button>`);
+    btn.push(`<button onclick="act('reject')">Discard</button>`);
+  }
+  if (j.status === 'training') {
+    const ep = d.epoch ? ` · epoch ${d.epoch[0]}/${d.epoch[1]}` : '';
+    body = `<div class="box info">Training since ${j.started}${ep}. ${j.kind==='digits' ? 'Drum model first, then screen model.' : 'Detector first, then orientation.'}</div>`;
+    btn.push(`<button class="danger" onclick="if(confirm('Stop this training run?'))act('cancel')">Cancel</button>`);
+  }
+  if (s) {
+    body += s.better ? `<div class="box ok">Better than what the API uses now: ${esc(Object.entries(s.choice).filter(([k,v])=>v!=='current').map(([k,v])=>k+' → '+v).join(', '))}</div>`
+                     : `<div class="box bad">Nothing beat the current weights: the API stays as it is.</div>`;
+    body += j.kind === 'detector' ? detectorReport(s) : digitsReport(s);
+    if (j.status === 'review') { btn.push(`<button class="primary" onclick="if(confirm('Switch the API to version ${s.version} and restart it?'))act('approve')">Approve &amp; switch (restarts the API)</button>`); btn.push(`<button onclick="act('reject')">Don't use it</button>`); }
+  }
+  if (j.status === 'outdated') body = `<div class="box bad">The live weights changed after this version was trained (another switch or an undo), so it can't be switched in: train again from the current weights.</div>` + body;
+  if (j.status === 'replaced') body = `<div class="box info">Was live from ${j.live_at}; the API has different weights now (a later switch or an undo).</div>` + body;
+  if (j.status === 'live' && j.type === 'update') body = `<div class="box ok">Live since ${j.live_at}.</div>` + body;
+  if (['queued','checking','switching'].includes(j.status)) body = `<div class="box info">${LABEL[j.status]}…</div>` + body;
+  if (['failed','cancelled'].includes(j.status) && j.type === 'update' && j.check && !s && d.zip_ok) btn.push(`<button class="primary" onclick="act('train')">Train again</button>`);
+  if (j.status === 'queued') btn.push(`<button class="danger" onclick="act('cancel')">Cancel</button>`);
+  if (j.error) body = `<div class="box bad">${esc(j.error)}</div>` + body;
+  const logOpen = openDetails[sel+'log'] ?? ['training','checking','switching','failed','switch_failed'].includes(j.status);
+  $('#detail').innerHTML = `<h2>${esc(j.kind)} · ${j.id}</h2><div class="row"><b>${esc(j.name)}</b>${pill(shown(j))}</div>${body}
+    <div class="row" style="margin:10px 0">${btn.join('')}</div>
+    <details data-k="${sel}log" ${logOpen ? 'open' : ''}><summary>Log</summary><pre id="log">${esc(d.log)}</pre></details>`;
+  const lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
+}
+async function act(a){ try { await api(`/api/jobs/${sel}/${a}`, {method:'POST'}); } catch(e){ alert(e.message); } refresh(); }
+async function rollback(k){ if (!confirm(`Undo the last switch of the ${S.titles[k].toLowerCase()} and restart the API?`)) return;
+  try { const r = await api(`/api/rollback/${k}`, {method:'POST'}); sel = r.job; } catch(e){ alert(e.message); } refresh(); }
+async function restartApi(){ if (!confirm('Restart the fast API now?')) return; const r = await api('/api/restart', {method:'POST'}); sel = r.job; refresh(); }
+async function apiLog(){ const r = await api('/api/apilog'); const w = window.open('', '_blank'); w.document.write('<pre>' + esc(r.log) + '</pre>'); }
+refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

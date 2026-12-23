@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+odo_update_web/web.log
+odo_update_web/web.pid
+*.pt
+*.zip
