@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
 PROJECT = Path(os.environ.get("ODO_PROJECT", "/home/ahana/Desktop/project/hero"))
 PY = os.environ.get("ODO_PYTHON", str(PROJECT / "miniconda3/envs/internal/bin/python"))
@@ -137,7 +137,7 @@ def run(jid, args, cwd, timeout=None, tag=""):
                     p.wait()
                 break
         current.update(proc=None, job=None)
-    text = out_path.read_text(encoding="utf-8", errors="replace")
+    text = "\n".join(screen_lines(read_raw(out_path)))
     log(jid, text)
     return p.returncode, text
 
@@ -308,6 +308,24 @@ def worker():
             put(jid, status="failed", error=str(e))
 
 
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def screen_lines(text):
+    """What a terminal would show: no colour codes, and a progress bar redrawn with \r is one line, not hundreds."""
+    out = []
+    for line in ANSI.sub("", text).split("\n"):
+        parts = [p.rstrip() for p in line.split("\r") if p.strip()]
+        if parts:
+            out.append(parts[-1])
+    return out
+
+
+def read_raw(p):
+    with open(p, encoding="utf-8", errors="replace", newline="") as f:      # keep \r: read_text() turns it into a newline
+        return f.read()
+
+
 def last_line(text):
     lines = [l.strip() for l in text.replace("\r", "\n").splitlines() if l.strip()]
     return lines[-1][:400] if lines else ""
@@ -393,21 +411,29 @@ async def upload(file: Optional[UploadFile] = File(None), path: str = Form(""), 
 
 
 @app.get("/api/jobs/{jid}")
-def job(jid: str, lines: int = 120):
+def job(jid: str, lines: int = 1500):
     j = get(jid)
     if not j:
         raise HTTPException(404)
     text = ""
     if current["job"] == jid and (jdir(jid) / "cmd_out.txt").exists():
-        text = (jdir(jid) / "cmd_out.txt").read_text(encoding="utf-8", errors="replace")
+        text = read_raw(jdir(jid) / "cmd_out.txt")
     elif (jdir(jid) / "log.txt").exists():
-        text = (jdir(jid) / "log.txt").read_text(encoding="utf-8", errors="replace")
-    rows = [l for l in text.replace("\r", "\n").splitlines() if l.strip()]
+        text = read_raw(jdir(jid) / "log.txt")
+    rows = screen_lines(text)
     epochs = re.findall(r"^\s*(\d+)/(\d+)\s+\S+G?\s", "\n".join(rows), re.M)
     if j.get("kind") in SCRIPT:
         j["status"] = view_status(j, {j["kind"]: live_sig(j["kind"])})
     return {"job": j, "log": "\n".join(rows[-lines:]), "epoch": epochs[-1] if epochs else None,
             "zip_ok": bool(j.get("zip") and Path(j["zip"]).exists())}
+
+
+@app.get("/api/jobs/{jid}/log", response_class=PlainTextResponse)
+def full_log(jid: str):
+    if not get(jid):
+        raise HTTPException(404)
+    files = [jdir(jid) / "log.txt"] + ([jdir(jid) / "cmd_out.txt"] if current["job"] == jid else [])
+    return "\n".join("\n".join(screen_lines(read_raw(p))) for p in files if p.exists())
 
 
 def act(jid, action, allowed):
