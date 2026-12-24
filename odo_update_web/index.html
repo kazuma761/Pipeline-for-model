@@ -84,7 +84,7 @@ details summary{cursor:pointer;font-weight:600;margin:6px 0}
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S = null, sel = null, file = null;
+let S = null, sel = null, file = null, openDetails = {};
 const LABEL = {checking:'checking export', checked:'ready to train', queued:'waiting', training:'training', review:'better: waiting for you',
   kept_current:'not better: kept current', nothing_new:'nothing new', live:'live', switching:'switching',
   rejected:'not used', cancelled:'cancelled', failed:'failed', switch_failed:'switch failed, rolled back',
@@ -197,7 +197,7 @@ async function showJob(){
   if (j.error) body = `<div class="box bad">${esc(j.error)}</div>` + body;
   const html = `<h2>${esc(j.kind)} · ${j.id}</h2><div class="row"><b>${esc(j.name)}</b>${pill(shown(j))}</div>${body}
     <div class="row" style="margin:10px 0">${btn.join('')}</div>`;
-  if (Log.job !== id) Log.mount(id, ['training','checking','switching','failed','switch_failed'].includes(j.status));
+  if (Log.job !== id) Log.mount(id, openDetails[id] ?? ['training','checking','switching','failed','switch_failed'].includes(j.status));
   if (Log.html !== html) $('#runinfo').innerHTML = Log.html = html;      // redraw only when something changed
   Log.update(d.log);
 }
@@ -213,7 +213,7 @@ const Log = {
       <a href="/api/jobs/${id}/log" target="_blank" rel="noopener">Open full log</a></details>`;
     $('#log').onscroll = () => { const p = $('#log'); this.follow = p.scrollHeight - p.scrollTop - p.clientHeight < 24;
       if (this.follow) this.draw(); $('#logdown').hidden = this.follow; };
-    $('#logbox').ontoggle = () => { if (this.follow) this.draw(); };
+    $('#logbox').ontoggle = () => { openDetails[id] = $('#logbox').open; if (this.follow) this.draw(); };
   },
   update(t){ this.text = t; if (this.follow && !this.selecting()) this.draw(); },
   selecting(){ const g = getSelection(); return !g.isCollapsed && $('#log').contains(g.anchorNode); },
