@@ -61,18 +61,26 @@ details summary{cursor:pointer;font-weight:600;margin:6px 0}
     <div class="two" id="live"></div>
   </section>
 
-  <section class="card">
-    <h2>New Roboflow export</h2>
-    <div id="drop">Drop the detector or digits export (<b>.zip</b>, YOLO26) here, or click to choose<input id="file" type="file" accept=".zip" hidden></div>
-    <div class="row" style="margin-top:10px">
-      <span class="mute">or a zip already on the server:</span>
-      <input id="path" type="text" placeholder="/home/ahana/Desktop/project/hero/Odometer-Detection.v15i.yolo26.zip" style="flex:1;min-width:300px">
-    </div>
-    <div class="row" style="margin-top:10px">
-      <label><input id="stopapi" type="checkbox" checked> Stop the API while training <span class="mute">(training needs &gt;10 GB GPU; the script starts it again afterwards)</span></label>
-      <label>Epochs <input id="epochs" type="number" min="1" placeholder="script default" style="width:120px"> <span class="mute">(digits only)</span></label>
-      <button class="primary" id="go" onclick="send()" disabled>Check export</button>
-      <span id="msg" class="mute"></span>
+  <section class="card" id="uploads">
+    <style>
+      #uploads .up{border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+      #uploads .up h3{margin:0;font-size:15px}
+      #uploads .up p{margin:0}
+      #uploads .drop{border:2px dashed #b9c0cc;border-radius:10px;padding:22px 12px;text-align:center;color:var(--mute);cursor:pointer;overflow-wrap:anywhere;background:none;width:100%}
+      #uploads .drop.over,#uploads .drop.has{border-color:var(--acc);color:var(--acc);background:#eff4ff}
+      #uploads .path{width:100%}
+      #uploads .say.bad{color:var(--bad);font-weight:600}
+    </style>
+    <h2>New Roboflow exports</h2>
+    <div class="two">
+      <form class="up" data-kind="detector">
+        <h3>Odometer type (detector)</h3>
+        <p class="mute">Finds the cluster and the odometer. Labels: Cluster, odo_drum, odo_lcd, odo_tft</p>
+      </form>
+      <form class="up" data-kind="digits">
+        <h3>Digits (number reader)</h3>
+        <p class="mute">Reads the value. Labels: 0–9, X, tenths</p>
+      </form>
     </div>
   </section>
 
@@ -84,7 +92,7 @@ details summary{cursor:pointer;font-weight:600;margin:6px 0}
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S = null, sel = null, file = null, openDetails = {};
+let S = null, sel = null, openDetails = {};
 const LABEL = {checking:'checking export', checked:'ready to train', queued:'waiting', training:'training', review:'better: waiting for you',
   kept_current:'not better: kept current', nothing_new:'nothing new', live:'live', switching:'switching',
   rejected:'not used', cancelled:'cancelled', failed:'failed', switch_failed:'switch failed, rolled back',
@@ -96,26 +104,43 @@ const shown = j => j.status === 'live' && j.type !== 'update' ? 'done' : j.statu
 const pill = s => `<span class="pill ${CLS[s]||''}">${LABEL[s]||s}</span>`;
 async function api(p, o){ const r = await fetch(p, o); const j = await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.detail || r.statusText); return j; }
 
-const drop = $('#drop'), fi = $('#file');
-drop.onclick = () => fi.click();
-drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
-drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); };
-fi.onchange = () => pick(fi.files[0]);
-$('#path').oninput = () => { $('#go').disabled = !(file || $('#path').value.trim()); };
-function pick(f){ file = f && f.name.toLowerCase().endsWith('.zip') ? f : null;
-  drop.innerHTML = file ? `<b>${esc(file.name)}</b> (${(file.size/1e6).toFixed(1)} MB) — click to change` : 'Only .zip exports'; $('#go').disabled = !file && !$('#path').value.trim(); }
-function send(){
-  const fd = new FormData();
-  if (file) fd.append('file', file); else fd.append('path', $('#path').value.trim());
-  fd.append('stop_api', $('#stopapi').checked); if ($('#epochs').value) fd.append('epochs', $('#epochs').value);
-  const x = new XMLHttpRequest(); x.open('POST', '/api/upload');
-  x.upload.onprogress = e => { $('#msg').textContent = `uploading ${(e.loaded/e.total*100|0)}%`; };
-  x.onload = () => { const j = JSON.parse(x.responseText || '{}');
-    if (x.status >= 400) { $('#msg').textContent = j.detail; $('#go').disabled = false; return; }
-    $('#msg').textContent = `${j.kind} export: checking what is new…`; sel = j.job; file = null; pick(null); $('#path').value = ''; refresh(); };
-  $('#go').disabled = true; x.send(fd);
-}
+document.querySelectorAll('#uploads .up').forEach(form => {
+  const kind = form.dataset.kind, hint = 'Drop the .zip here, or click to choose';
+  form.insertAdjacentHTML('beforeend', `<button type="button" class="drop">${hint}</button><input class="file" type="file" accept=".zip" hidden>
+    <input class="path" type="text" aria-label="Path of a zip on the server" placeholder="or the path of a zip already on the server">
+    <label><input class="stopapi" type="checkbox" checked> Stop the API while training <span class="mute">(frees GPU memory; starts again afterwards)</span></label>` +
+    (kind === 'digits' ? `<label>Epochs <input class="epochs" type="number" min="1" placeholder="script default" style="width:120px"></label>` : '') +
+    `<div class="row"><button class="primary go" disabled>Check ${kind} export</button><span class="say mute" role="status"></span></div>`);
+  const q = c => form.querySelector(c), box = q('.drop'), inp = q('.file'), path = q('.path'), go = q('.go');
+  let file = null, busy = false;
+  const say = (t, bad) => { q('.say').textContent = t; q('.say').className = 'say ' + (bad ? 'bad' : 'mute'); };
+  const draw = () => { box.innerHTML = file ? `<b>${esc(file.name)}</b> (${(file.size/1e6).toFixed(1)} MB). Click to change` : hint;
+    box.classList.toggle('has', !!file); go.disabled = busy || !(file || path.value.trim()); };
+  const pick = f => { if (!f) return; const ok = f.name.toLowerCase().endsWith('.zip');
+    file = ok ? f : null; if (ok) path.value = ''; say(ok ? '' : `${f.name} is not a .zip export`, !ok); draw(); };
+  box.onclick = () => inp.click();
+  inp.onchange = () => { pick(inp.files[0]); inp.value = ''; };
+  path.oninput = () => { if (path.value.trim()) file = null; say(''); draw(); };
+  form.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
+  form.ondragleave = e => { if (!form.contains(e.relatedTarget)) box.classList.remove('over'); };
+  form.ondrop = e => { e.preventDefault(); box.classList.remove('over'); if (!busy) pick(e.dataTransfer.files[0]); };
+  form.onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(), x = new XMLHttpRequest();
+    if (file) fd.append('file', file); else fd.append('path', path.value.trim());
+    fd.append('expect', kind); fd.append('stop_api', q('.stopapi').checked); if (q('.epochs')?.value) fd.append('epochs', q('.epochs').value);
+    const done = (t, bad) => { busy = false; say(t, bad); draw(); };
+    x.open('POST', '/api/upload');
+    x.upload.onprogress = e => say(`Uploading ${(e.loaded/e.total*100|0)}%`);
+    x.onerror = () => done('Upload failed: the update page is not answering.', true);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch(e) {}
+      if (x.status >= 400) return done(typeof j.detail === 'string' ? j.detail : `Upload failed (${x.status})`, true);
+      file = null; path.value = ''; sel = j.job; done('Checking what is new. See the run below.'); refresh(); };
+    busy = true; draw(); x.send(fd);
+  };
+});
+// a zip dropped beside the two boxes must not make the browser leave the page
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => e.preventDefault());
 
 function histTable(h){
   if (!h.length) return '<div class="mute hist">No updates yet.</div>';
