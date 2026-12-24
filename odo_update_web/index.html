@@ -208,5 +208,87 @@ async function restartApi(){ if (!confirm('Restart the fast API now?')) return; 
 async function apiLog(){ const r = await api('/api/apilog'); const w = window.open('', '_blank'); w.document.write('<pre>' + esc(r.log) + '</pre>'); }
 refresh(); setInterval(refresh, 3000);
 </script>
+
+<!-- Alerts: tells you when a run finishes. Stands on its own: reads /api/state and touches nothing else on the page. -->
+<style>
+#toasts{position:fixed;right:20px;bottom:20px;display:grid;gap:10px;width:min(380px,calc(100vw - 40px));z-index:10}
+#toasts .toast{background:#fff;color:#1d2330;border:1px solid #d0d5dd;border-left:5px solid #667085;border-radius:8px;padding:12px 14px;box-shadow:0 8px 24px rgba(16,24,40,.18)}
+#toasts .ok{border-left-color:#15803d}#toasts .bad{border-left-color:#b42318}
+#toasts b{display:block;margin-bottom:2px}
+#toasts .row{margin-top:10px}
+</style>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  const KEY = 'odo_seen', ON = 'odo_alerts', TITLE = document.title, NAME = {detector: 'Detector', digits: 'Digits'};
+  const BUSY = ['queued', 'checking', 'training', 'switching'];
+  const OPEN = [...BUSY, 'checked', 'review'];               // a run in one of these can still end in something worth telling
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch(e) { return null; } };
+  const canDesktop = 'Notification' in window && isSecureContext;
+  const on = () => localStorage.getItem(ON) === '1';
+  let audio = null, busy = false;
+
+  function message(j){
+    const n = NAME[j.kind] || j.kind, v = j.version ? ` ${j.version}` : '', up = j.type === 'update';
+    switch (j.status) {
+      case 'review': return j.error ? ['bad', `${n}${v}: the switch failed`, j.error] : ['ok', `New ${n.toLowerCase()} model ready`, `Training finished and version${v} beats the current model. Review it to switch the API.`];
+      case 'kept_current': return ['', `${n} training finished`, `Version${v} did not beat the current model, so nothing changed.`];
+      case 'nothing_new': return ['', `${n}: nothing to train`, `${j.name} has nothing new.`];
+      case 'live': return up ? ['ok', `${n}${v} is live`, 'The API restarted with the new model.'] : ['ok', j.name, 'Done. The API is running.'];
+      case 'switch_failed': return ['bad', `${n}${v} was not switched in`, j.error];
+      case 'failed': return ['bad', `${up ? n + ' run' : j.name} failed`, j.error];
+    }
+  }
+  function toast([cls, title, text], id){
+    const t = document.createElement('div'); t.className = 'toast ' + cls;
+    t.innerHTML = `<b>${esc(title)}</b>${esc(text)}<div class="row">${id ? '<button class="primary open">Open run</button>' : ''}<button class="close">Dismiss</button></div>`;
+    t.querySelector('.close').onclick = () => { t.remove(); retitle(); };
+    if (id) t.dataset.run = id;
+    if (id) t.querySelector('.open').onclick = () => { openRun(id); t.remove(); retitle(); };
+    $('#toasts').append(t); while ($('#toasts').children.length > 4) $('#toasts').firstChild.remove();
+  }
+  function retitle(){ const t = [...$('#toasts').children].filter(t => t.dataset.run);      // unread alerts show in the tab
+    document.title = t.length ? `(${t.length}) ${t.at(-1).querySelector('b').textContent}` : busy ? `Working… ${TITLE}` : TITLE; }
+  function openRun(id){ sel = id; refresh(); $('#detail').scrollIntoView({block: 'start'}); }
+  function beep(){
+    try { audio ??= new AudioContext(); audio.resume();
+      [660, 880].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .18;
+        o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .17); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .18); });
+    } catch(e) {}
+  }
+  function desktop([, title, body], id){
+    if (!canDesktop || Notification.permission !== 'granted') return;
+    try { const n = new Notification(title, {body: body || '', tag: id, requireInteraction: true}); n.onclick = () => { window.focus(); openRun(id); n.close(); }; } catch(e) {}
+  }
+
+  const btn = document.createElement('button');
+  const label = () => { btn.textContent = on() ? 'Alerts on' : 'Turn on alerts'; btn.setAttribute('aria-pressed', on());
+    btn.title = 'Sound and desktop notification when a run finishes'; };
+  btn.onclick = async () => {
+    localStorage.setItem(ON, on() ? '0' : '1');
+    if (on()) { beep();
+      if (canDesktop && Notification.permission === 'default') await Notification.requestPermission();
+      if (!canDesktop) toast(['', 'Sound alerts are on', 'Desktop notifications need the page opened as http://127.0.0.1:8770 or http://localhost:8770 (an SSH tunnel does that).']);
+      else if (Notification.permission !== 'granted') toast(['', 'Sound alerts are on', 'Desktop notifications are blocked for this page. Allow them in the browser\'s site settings.']);
+    }
+    label();
+  };
+  label(); $('header').append(btn);
+
+  async function watch(){
+    let st; try { st = await api('/api/state'); } catch(e) { return; }
+    const seen = load(), next = {};
+    for (const j of st.jobs) {
+      next[j.id] = j.status;
+      if (!seen) continue;                                    // first visit: old runs are not news
+      const before = seen[j.id] ?? 'queued', m = before !== j.status && OPEN.includes(before) && message(j);
+      if (m) { toast(m, j.id); if (on()) { beep(); desktop(m, j.id); } }
+    }
+    localStorage.setItem(KEY, JSON.stringify(next));
+    busy = !!st.busy; retitle();
+  }
+  watch(); setInterval(watch, 4000);
+})();
+</script>
 </body>
 </html>
