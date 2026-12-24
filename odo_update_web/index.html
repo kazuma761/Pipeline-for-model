@@ -80,6 +80,30 @@ details summary{cursor:pointer;font-weight:600;margin:6px 0}
     <div class="card"><h2>Runs</h2><div id="jobs" class="joblist"></div></div>
     <div class="card" id="detail"><h2>Run</h2><div class="mute">Select a run.</div></div>
   </section>
+
+  <section class="card wide" id="diskcard">
+    <h2>Disk</h2>
+    <div id="disk" class="mute">Reading the disk…</div>
+    <script>
+      addEventListener('DOMContentLoaded', () => {
+        const sz = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + ' MB';
+        async function draw(){
+          let d; try { d = await api('/api/disk'); } catch(e) { return; }
+          const pct = d.used / d.total * 100;
+          const html = `<div class="row"><b>${sz(d.free)} free</b><span class="mute">of ${sz(d.total)}</span>${d.low ? '<span class="pill bad">low disk space</span>' : ''}</div>
+            <div style="height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:8px 0"><div style="height:100%;width:${pct}%;background:${d.low ? 'var(--bad)' : 'var(--acc)'}"></div></div>` +
+            d.runs.map(r => `<div class="row" style="margin:6px 0"><span class="pill ${r.fits ? 'ok' : 'bad'}">${r.fits ? 'enough space' : 'not enough space'}</span><span>Training <b>${esc(r.name)}</b> will take about ${sz(r.need)}
+              <span class="mute">(${r.measured ? 'as measured in the last ' + r.kind + ' run' : 'rough guess from the zip size; measured after the first run'})</span></span></div>`).join('') +
+            `<details><summary>Stored by the updates: ${sz(Object.values(d.folders).reduce((a, b) => a + b, 0))}</summary><table>` +
+            Object.entries(d.folders).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${sz(v)}</td></tr>`).join('') + '</table></details>';
+          const box = $('#disk'); if (box.dataset.h === html) return;
+          const open = box.querySelector('details')?.open; box.className = ''; box.innerHTML = html; box.dataset.h = html;
+          if (open) box.querySelector('details').open = true;
+        }
+        draw(); setInterval(draw, 5000);
+      });
+    </script>
+  </section>
 </main>
 <script>
 const $ = s => document.querySelector(s);
