@@ -26,6 +26,8 @@ from typing import List, Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 
+import gpu
+
 PROJECT = Path(os.environ.get("ODO_PROJECT", "/home/ahana/Desktop/project/hero"))
 PY = os.environ.get("ODO_PYTHON", str(PROJECT / "miniconda3/envs/internal/bin/python"))
 SVC = PROJECT / "odo_service_fast"
@@ -77,6 +79,7 @@ app = FastAPI(title="Odometer model updates")
 work = queue.Queue()
 lock = threading.RLock()
 current = {"proc": None, "job": None}
+gpu.attach(app, current, lambda jid: get(jid), JOBS.parent)
 
 
 def now():

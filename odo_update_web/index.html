@@ -56,6 +56,38 @@ details summary{cursor:pointer;font-weight:600;margin:6px 0}
   <button onclick="apiLog()">API log</button>
 </header>
 <main>
+  <section class="card wide" id="gpucard">
+    <style>
+      #gpucard .bar{display:flex;height:18px;border-radius:6px;overflow:hidden;background:var(--line);margin:8px 0}
+      #gpucard .bar i{display:block;min-width:2px}
+      #gpucard .api{background:var(--acc)}#gpucard .training{background:#12b76a}#gpucard .other{background:#f79009}#gpucard .rest{background:#98a2b3}
+      #gpucard .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+      #gpucard td.cmd{max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+    </style>
+    <h2>GPU</h2>
+    <div id="gpu" class="mute">Reading the GPU…</div>
+    <script>
+      addEventListener('DOMContentLoaded', () => {
+        const gb = mb => mb == null ? '–' : (mb / 1024).toFixed(1) + ' GB', kindName = {detector: 'Detector', digits: 'Digits'};
+        const fits = {now: ['ok', 'fits now'], stop_api: ['warn', 'fits once the API is stopped'], after_run: ['run', 'fits when this run ends'], no: ['bad', 'does not fit']};
+        async function draw(){
+          let d; try { d = await api('/api/gpu'); } catch(e) { d = {error: 'the update page is not answering', gpus: []}; }
+          const html = d.error ? `<div class="mute">${esc(d.error)}</div>` : d.gpus.map(g => {
+            const known = g.procs.reduce((a, p) => a + (p.mb || 0), 0), rest = Math.max(0, g.used - known), w = mb => `width:${mb / g.total * 100}%`;
+            return `<div class="row"><b>${esc(g.name)}</b><span><b>${gb(g.free)} free</b> of ${gb(g.total)}</span><span class="mute">${gb(g.used)} used${g.util == null ? '' : ` · ${g.util}% busy`}${g.temp == null ? '' : ` · ${g.temp} °C`}</span></div>
+              <div class="bar">${g.procs.map(p => `<i class="${p.kind}" style="${w(p.mb || 0)}" title="${esc(p.name)}: ${gb(p.mb)}"></i>`).join('')}<i class="rest" style="${w(rest)}" title="driver, desktop: ${gb(rest)}"></i></div>
+              <table><tr><th>Using the GPU</th><th>Memory</th><th>PID</th><th>User</th><th>Command</th></tr>` +
+              g.procs.map(p => `<tr><td><span class="dot ${p.kind}"></span>${esc(p.name)}</td><td class="num">${gb(p.mb)}</td><td class="num">${p.pid}</td><td>${esc(p.user)}</td><td class="cmd mute" title="${esc(p.cmd)}">${esc(p.cmd)}</td></tr>`).join('') +
+              (rest > 50 || !g.procs.length ? `<tr><td><span class="dot rest"></span>Driver, desktop and other</td><td class="num">${gb(rest)}</td><td></td><td></td><td></td></tr>` : '') + '</table>'; }).join('') +
+            Object.entries(d.estimate).map(([k, e]) => `<div class="row" style="margin-top:6px"><span class="pill ${fits[e.fit][0]}">${fits[e.fit][1]}</span>
+              <span><b>${kindName[k]} training</b> needs ${gb(e.need)} free <span class="mute">(${e.measured ? `last run used up to ${gb(e.measured)}` : "the script's minimum; not measured yet"}) · ${gb(e.free_after_stop)} free with ${e.fit === 'after_run' ? 'this run finished' : 'the API stopped'}</span></span></div>`).join('');
+          if ($('#gpu').dataset.h !== html) { $('#gpu').className = ''; $('#gpu').innerHTML = html; $('#gpu').dataset.h = html; }
+        }
+        draw(); setInterval(draw, 4000);
+      });
+    </script>
+  </section>
+
   <section class="card">
     <h2>Live models</h2>
     <div class="two" id="live"></div>
