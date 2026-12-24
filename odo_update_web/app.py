@@ -358,7 +358,7 @@ def state():
 
 @app.post("/api/upload")
 async def upload(file: Optional[UploadFile] = File(None), path: str = Form(""), stop_api: bool = Form(True),
-                 epochs: int = Form(0)):
+                 epochs: int = Form(0), expect: str = Form("")):
     tmp = None
     if file is not None and file.filename:
         if not file.filename.lower().endswith(".zip"):
@@ -376,6 +376,8 @@ async def upload(file: Optional[UploadFile] = File(None), path: str = Form(""), 
         raise HTTPException(400, "drop a zip or give the path of one on the server")
     try:
         kind, names = zip_kind(src)
+        if expect and kind != expect:
+            raise ValueError(f"{name} is a {kind} export (classes: {', '.join(names)}). Use the {kind} upload instead.")
     except (ValueError, zipfile.BadZipFile) as e:
         if tmp:
             tmp.unlink(missing_ok=True)
