@@ -205,14 +205,23 @@ def summarize(kind, rep):
     return s
 
 
-def history(kind):
+def full_history(kind):
     p = STATE[kind]
     if not p.exists():
         return []
     h = json.loads(p.read_text()).get("history", [])
     if kind == "digits":
         h = [x for x in h if x.get("kind") == "digits"]
-    return list(reversed(h))[:15]
+    return list(reversed(h))
+
+
+def history(kind):
+    return full_history(kind)[:15]
+
+
+def live_version(kind):
+    """Newest switch that was not undone; None while the weights from before the updates are in use."""
+    return next((x["version"] for x in full_history(kind) if x.get("action") == "promoted"), None)
 
 
 # ---------------------------------------------------------------- the worker (one thing at a time)
@@ -353,7 +362,7 @@ def state():
                         | {"status": view_status(j, sigs), "version": (j.get("summary") or {}).get("version")})
     busy = current["job"]
     return {"api_ready": api_ready(), "health": HEALTH, "busy": busy, "queue": work.qsize(), "jobs": jobs,
-            "history": {k: history(k) for k in SCRIPT}, "titles": TITLE}
+            "history": {k: history(k) for k in SCRIPT}, "titles": TITLE, "live_version": {k: live_version(k) for k in SCRIPT}}
 
 
 @app.post("/api/upload")

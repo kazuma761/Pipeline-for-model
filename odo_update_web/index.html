@@ -46,6 +46,76 @@ ul.list{margin:4px 0 10px;padding-left:18px;font-family:ui-monospace,Consolas,mo
 details summary{cursor:pointer;font-weight:600;margin:6px 0}
 @media(max-width:1000px){.layout,.two{grid-template-columns:1fr}}
 </style>
+<style>
+/* Look and layout. Everything here only overrides the basic styles above, so this block can be removed on its own. */
+:root{--bg:#dfe5e4;--card:#fbfcfc;--ink:#14201f;--mute:#566664;--line:#cdd6d4;--acc:#0b5f6b;--ok:#17663a;--bad:#a92a1c;--warn:#8a4b08;--drum:#1c2322;--ivory:#f4f1e6;
+  --head:Bahnschrift,"DIN Alternate","Barlow","Roboto Condensed","Segoe UI",system-ui,sans-serif}
+body{font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+h1,h2,h3,.job .t{font-family:var(--head)}
+header{background:var(--drum);color:var(--ivory);border:0;padding:10px 24px;flex-wrap:wrap}
+header h1{font-size:20px;font-weight:600}
+header .mute{color:#b9c4c1}
+header button{background:transparent;color:var(--ivory);border-color:#5d6b68}
+header button:hover{border-color:var(--ivory)}
+main{gap:16px;padding:16px 24px 40px;max-width:1880px}
+main>*{min-width:0;order:2}
+#uploads,main>section:has(#drop){order:1}main>.layout{order:3}#gpucard{order:4}#diskcard{order:5}
+.card{border-radius:6px;padding:16px 18px;min-width:0}
+.card .card{background:none;border:0;border-radius:0;padding:0}
+h2{font-size:18px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);margin-bottom:10px}
+h3{font-size:16px;font-weight:600;margin:18px 0 6px}
+button{border-radius:5px;min-height:36px;border-color:#a9b5b2;color:inherit}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.primary:hover{background:#084a54}
+input[type=text],input[type=number]{border-radius:5px;min-height:36px;border-color:#a9b5b2;min-width:0}
+input[type=checkbox]{accent-color:var(--acc)}
+:focus-visible{outline:3px solid #e0962a;outline-offset:2px}
+.pill{border-radius:4px;background:#e3e9e8}
+.pill.run{background:#d3e8eb}
+.pill.ok{background:#d6eedd}.pill.bad{background:#f8dcd7}.pill.warn{background:#fae6c3}
+.box{border-radius:4px;font-weight:500}
+.box.info{background:#e0eef0;color:var(--acc)}
+#drop,#uploads .drop{border-radius:6px;border-color:#8fa09c}
+#drop{padding:26px 14px}
+#drop.over,#uploads .drop.over,#uploads .drop.has{background:#e0eef0;border-color:var(--acc);color:var(--acc)}
+#path{min-width:0!important}
+#epochs,#uploads .epochs{width:140px!important}
+#detail{overflow-x:auto}
+#detail pre{border-radius:4px;background:var(--drum);color:#dfe5e0;font-size:12.5px;line-height:1.55}
+tr.pick td{background:#dff1e4}
+.joblist{max-height:none;display:grid;gap:4px;align-items:start;grid-template-columns:minmax(0,1fr)}
+button.job{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-left:4px solid transparent;border-radius:4px;padding:8px 10px}
+button.job:hover{background:#eaefee}
+button.job.sel{background:#e0eef0;border-color:transparent;border-left-color:var(--acc)}
+.job .row{gap:4px 8px}.job .mute{font-size:13px}
+/* live version, shown as an odometer: black wheels, the last one red */
+#live{gap:18px}
+.model{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.model>div{flex:1;min-width:150px}
+.drums{display:inline-flex;gap:2px;padding:4px;background:#000;border-radius:5px;font:600 28px/1 var(--head);font-variant-numeric:tabular-nums}
+.drums i{font-style:normal;width:25px;padding:7px 0;text-align:center;color:var(--ivory);border-radius:2px;background:linear-gradient(#0c1010,#39423f 50%,#0c1010)}
+.drums i:last-child{background:linear-gradient(#7c1a0f,#c23a29 50%,#7c1a0f)}
+@media(min-width:1180px){
+  main{grid-template-columns:420px minmax(0,1fr);grid-template-rows:repeat(5,max-content) 1fr;align-items:start}
+  main>section{grid-column:1}
+  main>.layout{grid-column:2;grid-row:1/-1}
+  .two{grid-template-columns:1fr}
+}
+@media(min-width:1180px),(max-width:700px){
+  /* the GPU table is wide: put the command under each process */
+  #gpucard table,#gpucard tbody{display:block}
+  #gpucard tr{display:grid;grid-template-columns:1fr 64px 76px 60px;border-bottom:1px solid var(--line)}
+  #gpucard th,#gpucard td{border:0;padding:5px 4px}
+  #gpucard th:nth-child(5){display:none}
+  #gpucard td.cmd{grid-column:1/-1;max-width:none;padding-top:0}
+  #gpucard td.cmd:empty{display:none}
+}
+@media(min-width:1180px) and (max-width:1599px){.layout{grid-template-columns:1fr}.layout .joblist{max-height:236px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}}
+@media(min-width:1600px){.layout{grid-template-columns:300px minmax(0,1fr)}.layout .joblist{max-height:80vh}}
+@media(max-width:1179px){.joblist{max-height:300px}.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){main{padding:12px}header{padding:10px 12px}.two{grid-template-columns:minmax(0,1fr)}header h1{flex-basis:100%}}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .12s,border-color .12s}}
+</style>
 </head>
 <body>
 <header>
@@ -122,15 +192,26 @@ function histTable(h){
   return `<table class="hist"><tr><th>When</th><th>Version</th><th>What</th></tr>` + h.slice(0,6).map(x =>
     `<tr><td>${esc(when(x.date))}</td><td>${esc(x.version)}</td><td>${esc(x.action)} ${x.choice ? '<span class="mute">'+esc(Object.entries(x.choice).map(([k,v])=>k+': '+v).join(', '))+'</span>' : ''}</td></tr>`).join('') + '</table>';
 }
+const drawn = {};
+function redraw(box, html){                     // leaves the page alone when nothing changed, and keeps focus and open sections
+  if (drawn[box] === html) return;
+  const el = $(box), focus = el.contains(document.activeElement) && document.activeElement.dataset.j, open = [...el.querySelectorAll('details[open]')].map(d => d.dataset.h);
+  el.innerHTML = drawn[box] = html;
+  open.forEach(k => { const d = el.querySelector(`details[data-h="${k}"]`); if (d) d.open = true; });
+  if (focus) el.querySelector(`[data-j="${focus}"]`)?.focus();
+}
 async function refresh(){
   S = await api('/api/state');
   $('#api').className = 'pill ' + (S.api_ready ? 'ok' : 'bad');
   $('#api').textContent = S.api_ready ? 'API ready' : 'API not ready';
   $('#busy').textContent = S.busy ? `working on ${S.busy}${S.queue ? ` (+${S.queue} waiting)` : ''}` : '';
-  $('#live').innerHTML = Object.keys(S.titles).map(k => `<div class="card"><b>${S.titles[k]}</b>${histTable(S.history[k])}
-    <button class="danger" onclick="rollback('${k}')">Undo last switch</button></div>`).join('');
-  $('#jobs').innerHTML = S.jobs.map(j => `<div class="job ${j.id===sel?'sel':''}" onclick="sel='${j.id}';refresh()">
-    <div class="t">${esc(j.name)}</div><div class="row" style="gap:6px">${pill(shown(j))}<span class="mute">${j.kind}${j.version ? ' '+j.version : ''} · ${j.created}</span></div></div>`).join('') || '<div class="mute">Nothing yet.</div>';
+  redraw('#live', Object.keys(S.titles).map(k => { const v = S.live_version[k];
+    return `<div class="card"><div class="model"><span class="drums" role="img" aria-label="${v ? 'version ' + esc(v) : 'original weights'}">${[...(v || '---')].map(c => `<i>${esc(c)}</i>`).join('')}</span>
+      <div><b>${S.titles[k]}</b><br><span class="mute">${v ? `Version ${esc(v)} is live` : 'Original weights, no update switched in'}</span></div>
+      <button class="danger" ${v ? '' : 'disabled'} onclick="rollback('${k}')">Undo last switch</button></div>
+      <details data-h="${k}"><summary>History</summary>${histTable(S.history[k])}</details></div>`; }).join(''));
+  redraw('#jobs', S.jobs.map(j => `<button class="job ${j.id===sel?'sel':''}" data-j="${j.id}" onclick="sel='${j.id}';refresh()">
+    <div class="t">${esc(j.name)}</div><div class="row">${pill(shown(j))}<span class="mute">${j.kind}${j.version ? ' '+j.version : ''}, ${j.created.slice(0, 16)}</span></div></button>`).join('') || '<div class="mute">No runs yet. Upload an export to start one.</div>');
   if (sel) showJob();
 }
 
