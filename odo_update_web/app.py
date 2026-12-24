@@ -23,6 +23,8 @@ import zipfile
 from pathlib import Path
 from typing import List, Optional
 
+import disk
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 
@@ -77,6 +79,9 @@ app = FastAPI(title="Odometer model updates")
 work = queue.Queue()
 lock = threading.RLock()
 current = {"proc": None, "job": None}
+
+
+disk.attach(app, current, lambda jid: get(jid), UPD, JOBS)
 
 
 def now():
