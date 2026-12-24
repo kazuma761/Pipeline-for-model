@@ -84,7 +84,7 @@ details summary{cursor:pointer;font-weight:600;margin:6px 0}
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S = null, sel = null, file = null, openDetails = {};
+let S = null, sel = null, file = null;
 const LABEL = {checking:'checking export', checked:'ready to train', queued:'waiting', training:'training', review:'better: waiting for you',
   kept_current:'not better: kept current', nothing_new:'nothing new', live:'live', switching:'switching',
   rejected:'not used', cancelled:'cancelled', failed:'failed', switch_failed:'switch failed, rolled back',
@@ -169,8 +169,8 @@ function digitsReport(s){
 }
 
 async function showJob(){
-  document.querySelectorAll('#detail details').forEach(d => { if (d.dataset.k) openDetails[d.dataset.k] = d.open; });
-  const d = await api(`/api/jobs/${sel}`), j = d.job, s = j.summary;
+  const id = sel, d = await api(`/api/jobs/${id}`), j = d.job, s = j.summary;
+  if (id !== sel) return;                       // another run was picked while this one was loading
   let body = '', btn = [];
   if (j.status === 'checked') {
     body = `<div class="box ${j.nothing_new_hint ? 'bad' : 'info'}">${j.nothing_new_hint ? 'Nothing new or relabelled in this export: training would do nothing.' : 'Check the counts below, then start training.'}</div><pre>${esc(j.check)}</pre>`;
@@ -195,12 +195,31 @@ async function showJob(){
   if (['failed','cancelled'].includes(j.status) && j.type === 'update' && j.check && !s && d.zip_ok) btn.push(`<button class="primary" onclick="act('train')">Train again</button>`);
   if (j.status === 'queued') btn.push(`<button class="danger" onclick="act('cancel')">Cancel</button>`);
   if (j.error) body = `<div class="box bad">${esc(j.error)}</div>` + body;
-  const logOpen = openDetails[sel+'log'] ?? ['training','checking','switching','failed','switch_failed'].includes(j.status);
-  $('#detail').innerHTML = `<h2>${esc(j.kind)} · ${j.id}</h2><div class="row"><b>${esc(j.name)}</b>${pill(shown(j))}</div>${body}
-    <div class="row" style="margin:10px 0">${btn.join('')}</div>
-    <details data-k="${sel}log" ${logOpen ? 'open' : ''}><summary>Log</summary><pre id="log">${esc(d.log)}</pre></details>`;
-  const lg = $('#log'); if (lg) lg.scrollTop = lg.scrollHeight;
+  const html = `<h2>${esc(j.kind)} · ${j.id}</h2><div class="row"><b>${esc(j.name)}</b>${pill(shown(j))}</div>${body}
+    <div class="row" style="margin:10px 0">${btn.join('')}</div>`;
+  if (Log.job !== id) Log.mount(id, ['training','checking','switching','failed','switch_failed'].includes(j.status));
+  if (Log.html !== html) $('#runinfo').innerHTML = Log.html = html;      // redraw only when something changed
+  Log.update(d.log);
 }
+// The log keeps its own element between refreshes. It follows the newest line only while you are at the bottom;
+// scroll up (or select text) and it stays exactly where it is until you go back down.
+const Log = {
+  job: null, html: '', text: '', follow: true,
+  mount(id, open){
+    Object.assign(this, {job: id, html: '', text: '', follow: true});
+    $('#detail').innerHTML = `<div id="runinfo"></div><details id="logbox" ${open ? 'open' : ''}><summary>Log</summary>
+      <div style="position:relative"><pre id="log" tabindex="0" style="height:min(55vh,520px);max-height:none;overscroll-behavior:contain"></pre>
+      <button id="logdown" class="primary" style="position:absolute;right:22px;bottom:18px" hidden onclick="Log.latest()">↓ Latest</button></div>
+      <a href="/api/jobs/${id}/log" target="_blank" rel="noopener">Open full log</a></details>`;
+    $('#log').onscroll = () => { const p = $('#log'); this.follow = p.scrollHeight - p.scrollTop - p.clientHeight < 24;
+      if (this.follow) this.draw(); $('#logdown').hidden = this.follow; };
+    $('#logbox').ontoggle = () => { if (this.follow) this.draw(); };
+  },
+  update(t){ this.text = t; if (this.follow && !this.selecting()) this.draw(); },
+  selecting(){ const g = getSelection(); return !g.isCollapsed && $('#log').contains(g.anchorNode); },
+  draw(){ const p = $('#log'); if (p.textContent !== this.text) p.textContent = this.text; p.scrollTop = p.scrollHeight; },
+  latest(){ this.follow = true; getSelection().removeAllRanges(); this.draw(); $('#logdown').hidden = true; },
+};
 async function act(a){ try { await api(`/api/jobs/${sel}/${a}`, {method:'POST'}); } catch(e){ alert(e.message); } refresh(); }
 async function rollback(k){ if (!confirm(`Undo the last switch of the ${S.titles[k].toLowerCase()} and restart the API?`)) return;
   try { const r = await api(`/api/rollback/${k}`, {method:'POST'}); sel = r.job; } catch(e){ alert(e.message); } refresh(); }
