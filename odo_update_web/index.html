@@ -58,7 +58,8 @@ header .mute{color:#b9c4c1}
 header button{background:transparent;color:var(--ivory);border-color:#5d6b68}
 header button:hover{border-color:var(--ivory)}
 main{gap:16px;padding:16px 24px 40px;max-width:1880px}
-main>*{min-width:0}
+main>*{min-width:0;order:2}
+#uploads,main>section:has(#drop){order:1}main>.layout{order:3}#gpucard{order:4}#diskcard{order:5}
 .card{border-radius:6px;padding:16px 18px;min-width:0}
 .card .card{background:none;border:0;border-radius:0;padding:0}
 h2{font-size:18px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);margin-bottom:10px}
@@ -82,7 +83,7 @@ input[type=checkbox]{accent-color:var(--acc)}
 #detail{overflow-x:auto}
 #detail pre{border-radius:4px;background:var(--drum);color:#dfe5e0;font-size:12.5px;line-height:1.55}
 tr.pick td{background:#dff1e4}
-.joblist{max-height:none;display:grid;gap:4px;align-items:start}
+.joblist{max-height:none;display:grid;gap:4px;align-items:start;grid-template-columns:minmax(0,1fr)}
 button.job{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;border-left:4px solid transparent;border-radius:4px;padding:8px 10px}
 button.job:hover{background:#eaefee}
 button.job.sel{background:#e0eef0;border-color:transparent;border-left-color:var(--acc)}
@@ -99,6 +100,8 @@ button.job.sel{background:#e0eef0;border-color:transparent;border-left-color:var
   main>section{grid-column:1}
   main>.layout{grid-column:2;grid-row:1/-1}
   .two{grid-template-columns:1fr}
+}
+@media(min-width:1180px),(max-width:700px){
   /* the GPU table is wide: put the command under each process */
   #gpucard table,#gpucard tbody{display:block}
   #gpucard tr{display:grid;grid-template-columns:1fr 64px 76px 60px;border-bottom:1px solid var(--line)}
@@ -109,7 +112,7 @@ button.job.sel{background:#e0eef0;border-color:transparent;border-left-color:var
 }
 @media(min-width:1180px) and (max-width:1599px){.layout{grid-template-columns:1fr}.layout .joblist{max-height:236px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}}
 @media(min-width:1600px){.layout{grid-template-columns:300px minmax(0,1fr)}.layout .joblist{max-height:80vh}}
-@media(max-width:1179px){main>.layout{order:0}.joblist{max-height:300px}.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1179px){.joblist{max-height:300px}.layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){main{padding:12px}header{padding:10px 12px}.two{grid-template-columns:minmax(0,1fr)}header h1{flex-basis:100%}}
 @media(prefers-reduced-motion:no-preference){button{transition:background-color .12s,border-color .12s}}
 </style>
